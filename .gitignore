@@ -23,4 +23,12 @@ dist-ssr
 *.sln
 *.sw?
 
+# Env files: ignore everything except the examples
 .env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
