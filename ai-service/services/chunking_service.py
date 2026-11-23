@@ -41,14 +41,13 @@ def recursive_split(text: str, chunk_size: int, separators: List[str]) -> List[s
     return [text[i:i+chunk_size] for i in range(0, len(text), chunk_size)]
 
 
-def chunk_text(text: str):
+def chunk_text(text: str, chunk_size: int = 400, overlap: int = 100):
     separators = ["\n\n", "\n", ". ", " ", ""]
     
-    base_chunks = recursive_split(text, 800, separators)
+    base_chunks = recursive_split(text, chunk_size, separators)
 
     # add overlap
     final_chunks = []
-    overlap = 100
 
     for i, chunk in enumerate(base_chunks):
         if i == 0:

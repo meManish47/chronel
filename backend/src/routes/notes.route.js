@@ -175,9 +175,18 @@ router.delete("/:id", async (req, res) => {
 
     const { file_key } = rows[0];
 
-    // Remove from S3 first — if this fails we keep the DB record intact
+    // 1. Delete Pinecone vectors + notes_chunks via AI service (fire-and-wait)
+    const aiServiceUrl = process.env.AI_SERVICE_URL || "http://127.0.0.1:8000";
+    try {
+      await axios.delete(`${aiServiceUrl}/api/pdf/${id}`);
+    } catch (aiErr) {
+      console.error("AI service vector delete error (non-fatal):", aiErr.message);
+    }
+
+    // 2. Remove from S3 — if this fails we keep the DB record intact
     await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: file_key }));
 
+    // 3. Delete from PostgreSQL (notes_chunks cascade-deleted automatically)
     await pool.query("DELETE FROM notes WHERE id = $1", [id]);
 
     return res.sendStatus(204);

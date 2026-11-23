@@ -30,9 +30,12 @@ def extract_text_from_pdf_bytes(pdf_bytes: bytes) -> str:
         output,
         laparams=laparams
     )
-
+    
     text = output.getvalue()
-    return clean_text(text)
+    # print("raw EXTRACTED TEXT----",text)
+    cleaned_text = clean_text(text)
+    # print("CLEANED TEXT----",cleaned_text)
+    return cleaned_text
 
 
 # ─── Scanned PDF Detection ─────────────────────────────────────────

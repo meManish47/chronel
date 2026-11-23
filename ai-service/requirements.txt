@@ -9,3 +9,6 @@ google-genai
 psycopg2-binary
 groq
 langfuse
+# ── Benchmark harness deps ──
+rich
+sentence-transformers
