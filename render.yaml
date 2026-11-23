@@ -22,9 +22,9 @@ services:
         sync: false
       - key: AWS_BUCKET_NAME
         sync: false
-      - key: VITE_AWS_ACCESS_KEY_ID
+      - key: AWS_ACCESS_KEY_ID
         sync: false
-      - key: VITE_AWS_SECRET
+      - key: AWS_SECRET_ACCESS_KEY
         sync: false
       - key: AI_SERVICE_URL
         value: https://chronel-ai-service.onrender.com
@@ -48,6 +48,16 @@ services:
         sync: false
       - key: PINECONE_NAMESPACE
         sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_HOST
+        value: https://cloud.langfuse.com
 
   # 3. React Frontend (Vite)
   - type: web
@@ -66,8 +76,4 @@ services:
       - key: VITE_AI_SERVICE_URL
         value: https://chronel-ai-service.onrender.com
       - key: VITE_CLERK_PUBLISHABLE_KEY
-        sync: false
-      - key: VITE_AWS_ACCESS_KEY_ID
-        sync: false
-      - key: VITE_AWS_SECRET
         sync: false

@@ -15,8 +15,11 @@ const upload = multer({ storage: multer.memoryStorage() });
 const s3 = new S3Client({
   region: process.env.AWS_REGION || "ap-south-1",
   credentials: {
-    accessKeyId: process.env.VITE_AWS_ACCESS_KEY_ID || "",
-    secretAccessKey: process.env.VITE_AWS_SECRET || "",
+    // TODO: drop the VITE_AWS_* fallbacks once Render env vars are renamed
+    accessKeyId:
+      process.env.AWS_ACCESS_KEY_ID || process.env.VITE_AWS_ACCESS_KEY_ID || "",
+    secretAccessKey:
+      process.env.AWS_SECRET_ACCESS_KEY || process.env.VITE_AWS_SECRET || "",
   },
 });
 
