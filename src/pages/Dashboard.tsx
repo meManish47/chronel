@@ -23,7 +23,6 @@ import { TaskContext } from "@/providers/tasksProvider";
 import { useClerk, useUser } from "@clerk/clerk-react";
 import { toast } from "sonner";
 
-import { ListBucketsCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 
 const FILTER_TABS: { id: FilterTab; label: string }[] = [
   { id: "all", label: "All Tasks" },

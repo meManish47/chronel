@@ -20,7 +20,6 @@ app.use("/api/tasks", tasksrouter);
 app.use("/api/users", usersRouter);
 app.use("/api/notes", notesRouter);
 app.use("/api/ai",    aiRouter);
-app.use("/api/aws", (await import("./routes/aws.route.js")).default);
 app.get("/", (req, res) => {
 
   res.send("Chronel API running 🚀");
