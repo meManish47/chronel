@@ -15,14 +15,20 @@ class PDFRequest(BaseModel):
 
 
 # ─── Text Cleaning ─────────────────────────────────────────────────
-def clean_text(text: str) -> str:
-    text = re.sub(r"\s+", " ", text)   # collapse spaces
-    text = re.sub(r"\n+", " ", text)   # remove newlines
-    return text.strip()
+def clean_text(text: str, preserve_paragraphs: bool) -> str:
+    if not preserve_paragraphs:
+        return re.sub(r"\s+", " ", text).strip()
+
+    # pdfminer separates text blocks with blank lines and pages with form feeds.
+    # A single newline is just a line wrap, so it becomes a space.
+    text = re.sub(r"\r\n?", "\n", text).replace("\f", "\n\n")
+    blocks = re.split(r"\n\s*\n", text)
+    blocks = (re.sub(r"\s+", " ", block).strip() for block in blocks)
+    return "\n\n".join(block for block in blocks if block)
 
 
 # ─── PDF Extraction (Advanced pdfminer) ────────────────────────────
-def extract_text_from_pdf_bytes(pdf_bytes: bytes) -> str:
+def extract_text_from_pdf_bytes(pdf_bytes: bytes, preserve_paragraphs: bool) -> str:
     output = io.StringIO()
     laparams = LAParams()
 
@@ -33,10 +39,7 @@ def extract_text_from_pdf_bytes(pdf_bytes: bytes) -> str:
     )
     
     text = output.getvalue()
-    # print("raw EXTRACTED TEXT----",text)
-    cleaned_text = clean_text(text)
-    # print("CLEANED TEXT----",cleaned_text)
-    return cleaned_text
+    return clean_text(text, preserve_paragraphs)
 
 
 # ─── Scanned PDF Detection ─────────────────────────────────────────

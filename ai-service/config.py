@@ -27,6 +27,7 @@ def _bool(name: str, default: bool) -> bool:
 class Settings:
     chunk_size: int  # characters
     chunk_overlap: int  # characters
+    preserve_paragraphs: bool  # False = old behavior: collapse all whitespace
     retrieval_top_k: int  # chunks fetched from Pinecone when reranking
     rerank_top_k: int  # chunks kept per sub-question
     rerank_enabled: bool
@@ -40,6 +41,7 @@ def load_settings() -> Settings:
     s = Settings(
         chunk_size=_int("CHUNK_SIZE", 400),
         chunk_overlap=_int("CHUNK_OVERLAP", 100, minimum=0),
+        preserve_paragraphs=_bool("CHUNK_PRESERVE_PARAGRAPHS", True),
         retrieval_top_k=_int("RETRIEVAL_TOP_K", 10),
         rerank_top_k=_int("RERANK_TOP_K", 5),
         rerank_enabled=_bool("RERANK_ENABLED", True),

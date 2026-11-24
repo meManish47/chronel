@@ -23,7 +23,9 @@ async def process_pdf(data: PDFRequest):
         pdf_bytes = download_pdf(data.file_url)
 
         # 2. Extract text
-        extracted_text = extract_text_from_pdf_bytes(pdf_bytes)
+        extracted_text = extract_text_from_pdf_bytes(
+            pdf_bytes, settings.preserve_paragraphs
+        )
 
         # 3. Detect scanned PDFs
         if is_scanned_pdf(extracted_text):
