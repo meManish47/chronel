@@ -46,6 +46,8 @@ async def process_pdf(data: PDFRequest):
             "chunks_stored": stored,
         }
 
+    except HTTPException:
+        raise  # keep its status code instead of turning it into a 500
     except Exception as e:
         import traceback
         with open("error.log", "w") as f:

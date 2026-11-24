@@ -1,3 +1,4 @@
+from fastapi import HTTPException
 from pydantic import BaseModel
 import requests
 import io
@@ -50,5 +51,9 @@ def download_pdf(url: str) -> bytes:
         response.raise_for_status()
         return response.content
     except requests.exceptions.RequestException as e:
-        raise HTTPException(status_code=500, detail=f"Download failed: {str(e)}")
+        # Don't echo str(e): it contains the presigned URL, which grants file access.
+        status = getattr(e.response, "status_code", None)
+        reason = f"HTTP {status}" if status else type(e).__name__
+        # "from None" also keeps the URL out of logged tracebacks.
+        raise HTTPException(status_code=502, detail=f"Download failed: {reason}") from None
 
