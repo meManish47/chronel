@@ -46,6 +46,10 @@ services:
         value: 3.11.0
       - key: AI_SERVICE_TOKEN
         sync: false
+      # bge-reranker-base does not fit in the free plan's 512MB.
+      # See ai-service/measurements/reranker_memory.json
+      - key: RERANK_ENABLED
+        value: "false"
       - key: GROQ_API_KEY
         sync: false
       - key: PINECONE_API_KEY
