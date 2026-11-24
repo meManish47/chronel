@@ -46,6 +46,9 @@ def chunk_text(text: str, chunk_size: int, overlap: int):
     
     base_chunks = recursive_split(text, chunk_size, separators)
 
+    if overlap <= 0:  # prev[-0:] would be the whole previous chunk
+        return base_chunks
+
     # add overlap
     final_chunks = []
 
