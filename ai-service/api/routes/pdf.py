@@ -7,6 +7,7 @@ from services.pdf_service import (
     is_scanned_pdf,
 
 )
+from config import settings
 from db.pinecone_client import index
 from db.postgres_client import get_connection
 from services.chunking_service import chunk_text
@@ -32,7 +33,9 @@ async def process_pdf(data: PDFRequest):
                 "note_id": data.note_id
             }
 
-        chunks = chunk_text(extracted_text)
+        chunks = chunk_text(
+            extracted_text, settings.chunk_size, settings.chunk_overlap
+        )
         print('SUCCESSFULLY PROCESSED PDF, CHUNK COUNT:', len(chunks))
 
         # 4. Store in Pinecone (vector search) + PostgreSQL (full retrieval)

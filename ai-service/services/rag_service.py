@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 from starlette.concurrency import run_in_threadpool
 
+from config import settings
 from db.pinecone_client import index
 from utils.langfuse_client import langfuse
 
@@ -18,11 +19,6 @@ if _api_key:
 else:
     client = None
 
-DEFAULT_TOP_K = 5
-RERANK_ENABLED = True
-RERANK_MODEL = "bge-base"
-RERANK_FETCH_FACTOR = 2
-
 RERANKER_MODELS = {
     "bge-base": "BAAI/bge-reranker-base",
     "minilm": "cross-encoder/ms-marco-MiniLM-L-6-v2",
@@ -34,7 +30,7 @@ _loaded_rerankers: dict = {}
 # ─── Reranker ─────────────────────────────────────────────────────────────────
 
 def _get_reranker(model_key: str):
-    model_name = RERANKER_MODELS.get(model_key, RERANKER_MODELS["bge-base"])
+    model_name = RERANKER_MODELS[model_key]
     if model_name not in _loaded_rerankers:
         from sentence_transformers import CrossEncoder
         _loaded_rerankers[model_name] = CrossEncoder(model_name)
@@ -59,7 +55,7 @@ def decompose_query(question: str) -> tuple[list[str], str, dict]:
 
     try:
         response = client.chat.completions.create(
-            model="openai/gpt-oss-120b",
+            model=settings.decompose_model,
             temperature=0,
             reasoning_effort="low",
             messages=[
@@ -135,7 +131,7 @@ async def query_note(note_id: int, question: str) -> dict:
     print(f"[query_note] query_type={query_type} → reasoning_effort={reasoning_effort}")
 
     # ── Step 2: Retrieve + Rerank per sub-question ────────────────────
-    fetch_k = DEFAULT_TOP_K * RERANK_FETCH_FACTOR if RERANK_ENABLED else DEFAULT_TOP_K
+    fetch_k = settings.retrieval_top_k if settings.rerank_enabled else settings.rerank_top_k
     seen_texts: set[str] = set()
     merged_chunks: list[str] = []
     total_rerank_ms = 0.0
@@ -164,17 +160,17 @@ async def query_note(note_id: int, question: str) -> dict:
                 continue
 
             # Rerank per sub-question
-            if RERANK_ENABLED and raw_chunks:
+            if settings.rerank_enabled and raw_chunks:
                 try:
                     reranked, rerank_ms = await run_in_threadpool(
-                        rerank_chunks, sub_q, raw_chunks, RERANK_MODEL, DEFAULT_TOP_K
+                        rerank_chunks, sub_q, raw_chunks, settings.rerank_model, settings.rerank_top_k
                     )
                     total_rerank_ms += rerank_ms
                 except Exception as e:
                     print(f"[query_note] Rerank error for sub-question '{sub_q}': {e}")
-                    reranked = raw_chunks[:DEFAULT_TOP_K]
+                    reranked = raw_chunks[:settings.rerank_top_k]
             else:
-                reranked = raw_chunks[:DEFAULT_TOP_K]
+                reranked = raw_chunks[:settings.rerank_top_k]
 
             # Deduplicate by exact text match
             for chunk in reranked:
@@ -192,9 +188,9 @@ async def query_note(note_id: int, question: str) -> dict:
             },
             metadata={
                 "latency_ms": retrieval_latency_ms,
-                "top_k": DEFAULT_TOP_K,
+                "top_k": settings.rerank_top_k,
                 "note_id": note_id,
-                "reranking": RERANK_ENABLED,
+                "reranking": settings.rerank_enabled,
             },
         )
         retrieval_obs.end()
@@ -242,12 +238,12 @@ Question:
             name="groq_generation",
             as_type="generation",
             input={"question": question},
-            model="openai/gpt-oss-120b",
+            model=settings.answer_model,
         )
 
         response = await run_in_threadpool(
             lambda: client.chat.completions.create(
-                model="openai/gpt-oss-120b",
+                model=settings.answer_model,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.3,
                 reasoning_effort=reasoning_effort
