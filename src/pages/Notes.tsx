@@ -20,6 +20,7 @@ import FileUpload from "@/components/FileUpload";
 import FileViewer from "@/components/FileViewer";
 import NoteChat from "@/components/NoteChat";
 import { cn } from "@/lib/utils";
+import { useAuthFetch } from "@/hooks/useAuthFetch";
 import { TaskContext } from "@/providers/tasksProvider";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 
@@ -64,6 +65,7 @@ function ExtBadge({ fileKey }: { fileKey: string }) {
 
 export default function Notes() {
   const { user, isLoaded } = useUser();
+  const authFetch = useAuthFetch();
   const { openSignIn } = useClerk();
   const taskCtx = useContext(TaskContext);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -81,8 +83,8 @@ export default function Notes() {
     if (!user) return;
     try {
       setLoading(true);
-      const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/notes?clerk_id=${user.id}`
+      const res = await authFetch(
+        `${import.meta.env.VITE_API_URL}/api/notes`
       );
       const data = await res.json();
       setNotes(Array.isArray(data) ? data : []);
@@ -109,12 +111,12 @@ export default function Notes() {
     setGeneratingId(note.id);
     setGenSuccess(null);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `${import.meta.env.VITE_API_URL}/api/ai/generate-tasks`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ note_id: note.id, clerk_id: user.id }),
+          body: JSON.stringify({ note_id: note.id }),
         }
       );
       const data = await res.json();
@@ -134,9 +136,11 @@ export default function Notes() {
     e.stopPropagation();
     setDeletingId(id);
     try {
-      await fetch(`${import.meta.env.VITE_API_URL}/api/notes/${id}`, {
-        method: "DELETE",
-      });
+      const res = await authFetch(
+        `${import.meta.env.VITE_API_URL}/api/notes/${id}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setNotes((prev) => prev.filter((n) => n.id !== id));
       if (viewingNote?.id === id) setViewingNote(null);
     } catch (err) {
@@ -412,8 +416,6 @@ export default function Notes() {
             </div>
             <div className="p-6">
               <FileUpload
-                userId={user?.id ?? ""}
-                clerkId={user?.id ?? ""}
                 onSuccess={(note) => {
                   setNotes((prev) => [
                     { ...note, created_at: new Date().toISOString() },

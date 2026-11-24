@@ -1,6 +1,7 @@
 import { applyOverdueLogic } from "@/lib/tasks";
 import { Task } from "@/types";
-import { useAuth, useUser } from "@clerk/clerk-react";
+import { useAuthFetch } from "@/hooks/useAuthFetch";
+import { useUser } from "@clerk/clerk-react";
 import { createContext, useEffect, useState, useContext } from "react";
 import { toast } from "sonner";
 
@@ -21,17 +22,17 @@ const API = `${import.meta.env.VITE_API_URL}/api/tasks`;
 
 export const TaskProvider = ({ children }: { children: React.ReactNode }) => {
   const { user, isLoaded } = useUser();
-  // const {getToken} = useAuth();
+  const authFetch = useAuthFetch();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
   const [isAddingTask, setIsAddingTask] = useState(false);
 
   const fetchTasks = async () => {
     if (!user) return;
-    // const token = getToken;
     try {
       setLoadingTasks(true);
-      const res = await fetch(API + `?clerk_id=${user.id}`);
+      const res = await authFetch(API);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setTasks(applyOverdueLogic(data));
     } catch (err) {
@@ -49,10 +50,10 @@ export const TaskProvider = ({ children }: { children: React.ReactNode }) => {
   const addTask = async (task: Omit<Task, "id" | "user_id" | "createdAt">) => {
     setIsAddingTask(true);
     try {
-      const res = await fetch(API, {
+      const res = await authFetch(API, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...task, clerk_id: user?.id }),
+        body: JSON.stringify(task),
       });
 
       if (!res.ok) {
@@ -72,12 +73,13 @@ export const TaskProvider = ({ children }: { children: React.ReactNode }) => {
 
   const updateTask = async (id: number, updates: Partial<Task>) => {
     try {
-      const res = await fetch(`${API}/${id}`, {
+      const res = await authFetch(`${API}/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updates),
       });
 
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const updated = await res.json();
 
       setTasks((prev) =>
@@ -90,7 +92,8 @@ export const TaskProvider = ({ children }: { children: React.ReactNode }) => {
 
   const deleteTask = async (id: number) => {
     try {
-      await fetch(`${API}/${id}`, { method: "DELETE" });
+      const res = await authFetch(`${API}/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setTasks((prev) => prev.filter((t) => t.id !== id));
     } catch (err) {
       console.error("Delete Task Failed:", err);
@@ -104,7 +107,7 @@ export const TaskProvider = ({ children }: { children: React.ReactNode }) => {
     const completed = task.status !== "completed";
 
     try {
-      const res = await fetch(`${API}/${id}/status`, {
+      const res = await authFetch(`${API}/${id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -113,6 +116,7 @@ export const TaskProvider = ({ children }: { children: React.ReactNode }) => {
         }),
       });
 
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const updated = await res.json();
       setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
     } catch (err) {

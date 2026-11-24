@@ -65,8 +65,6 @@ export default function Sidebar({ className, onClose }: SidebarProps) {
           );
         })}
         {/* <FileUpload
-          userId={user ? user.id || "" : ""} // clerk id → becomes S3 key prefix
-          clerkId={user?.id || ""} // same — backend uses this to find db user
           onSuccess={(note) => console.log("Saved note:", note)}
         /> */}
       </nav>

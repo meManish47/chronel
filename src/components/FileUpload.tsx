@@ -9,6 +9,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuthFetch } from "@/hooks/useAuthFetch";
 
 interface UploadedNote {
   id: number;
@@ -18,8 +19,6 @@ interface UploadedNote {
 }
 
 interface FileUploadProps {
-  userId: string;    // clerk user id — used as S3 key prefix
-  clerkId: string;   // same value — passed to backend to resolve db user
   accept?: string;
   maxSizeMB?: number;
   onSuccess?: (note: UploadedNote) => void;
@@ -38,26 +37,13 @@ function formatSize(bytes: number) {
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-// Produces a clean S3-safe filename
-function sanitizeFilename(name: string) {
-  const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  const base = name
-    .replace(/\.[^/.]+$/, "")
-    .toLowerCase()
-    .replace(/\s+/g, "-")
-    .replace(/[^a-z0-9\-_]/g, "")
-    .slice(0, 80);
-  return `${base}.${ext}`;
-}
-
 export default function FileUpload({
-  userId,
-  clerkId,
   accept = ".jpg,.jpeg,.png,.pdf",
   maxSizeMB = 10,
   onSuccess,
   onError,
 }: FileUploadProps) {
+  const authFetch = useAuthFetch();
   const [status, setStatus] = useState<UploadStatus>("idle");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
@@ -111,21 +97,16 @@ export default function FileUpload({
   setProgress(0);
 
   try {
-    const safe = sanitizeFilename(file.name);
-    const s3Key = `${userId}/notes/${Date.now()}-${safe}`;
-
     // FormData sends the file as raw binary — no JSON serialization
     const form = new FormData();
     form.append("file", file);           // binary blob
-    form.append("clerkId", clerkId);
     form.append("title", title.trim());
-    form.append("s3Key", s3Key);
 
     const tick = setInterval(() => {
       setProgress((p) => Math.min(p + 10, 85));
     }, 180);
 
-    const res = await fetch(
+    const res = await authFetch(
       `${import.meta.env.VITE_API_URL}/api/notes/upload`,
       {
         method: "POST",
