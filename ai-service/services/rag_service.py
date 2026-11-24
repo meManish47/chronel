@@ -1,6 +1,9 @@
 from groq import Groq
 import os
 import json
+import logging
+import resource
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
@@ -26,14 +29,25 @@ RERANKER_MODELS = {
 
 _loaded_rerankers: dict = {}
 
+# Child of uvicorn's logger so INFO lines show up in Render logs.
+logger = logging.getLogger("uvicorn.error.rag")
+
+
+def _peak_memory_mb() -> int:
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return round(peak / (1024 ** 2 if sys.platform == "darwin" else 1024))
+
 
 # ─── Reranker ─────────────────────────────────────────────────────────────────
 
 def _get_reranker(model_key: str):
     model_name = RERANKER_MODELS[model_key]
     if model_name not in _loaded_rerankers:
+        # If the process is OOM-killed, this is the last line in the log.
+        logger.info("reranker=loading model=%s peak_mb=%d", model_name, _peak_memory_mb())
         from sentence_transformers import CrossEncoder
         _loaded_rerankers[model_name] = CrossEncoder(model_name)
+        logger.info("reranker=loaded model=%s peak_mb=%d", model_name, _peak_memory_mb())
     return _loaded_rerankers[model_name]
 
 
@@ -135,6 +149,8 @@ async def query_note(note_id: int, question: str) -> dict:
     seen_texts: set[str] = set()
     merged_chunks: list[str] = []
     total_rerank_ms = 0.0
+    reranked_count = 0
+    fallback_count = 0
 
     retrieval_start = time.time()
 
@@ -156,7 +172,7 @@ async def query_note(note_id: int, question: str) -> dict:
                     _pinecone_search_sync, sub_q, note_id, fetch_k
                 )
             except Exception as e:
-                print(f"[query_note] Pinecone search error for sub-question '{sub_q}': {e}")
+                print(f"[query_note] Pinecone search error: {e}")
                 continue
 
             # Rerank per sub-question
@@ -166,8 +182,10 @@ async def query_note(note_id: int, question: str) -> dict:
                         rerank_chunks, sub_q, raw_chunks, settings.rerank_model, settings.rerank_top_k
                     )
                     total_rerank_ms += rerank_ms
+                    reranked_count += 1
                 except Exception as e:
-                    print(f"[query_note] Rerank error for sub-question '{sub_q}': {e}")
+                    fallback_count += 1
+                    logger.warning("reranker=fallback error=%s: %s", type(e).__name__, e)
                     reranked = raw_chunks[:settings.rerank_top_k]
             else:
                 reranked = raw_chunks[:settings.rerank_top_k]
@@ -177,6 +195,16 @@ async def query_note(note_id: int, question: str) -> dict:
                 if chunk not in seen_texts:
                     seen_texts.add(chunk)
                     merged_chunks.append(chunk)
+
+        if not settings.rerank_enabled:
+            rerank_status = "disabled"
+        elif fallback_count:
+            rerank_status = "fallback"
+        elif reranked_count:
+            rerank_status = "used"
+        else:
+            rerank_status = "no_chunks"
+        logger.info("reranker=%s ms=%.0f peak_mb=%d", rerank_status, total_rerank_ms, _peak_memory_mb())
 
         retrieval_latency_ms = round((time.time() - retrieval_start) * 1000, 2)
 
@@ -190,7 +218,7 @@ async def query_note(note_id: int, question: str) -> dict:
                 "latency_ms": retrieval_latency_ms,
                 "top_k": settings.rerank_top_k,
                 "note_id": note_id,
-                "reranking": settings.rerank_enabled,
+                "reranking": rerank_status,
             },
         )
         retrieval_obs.end()
@@ -211,7 +239,6 @@ async def query_note(note_id: int, question: str) -> dict:
 
     # ── Step 3: Context Assembly ──────────────────────────────────────
     context = "\n\n---\n\n".join(merged_chunks)
-    print("CONTEXT----", context)
 
     prompt = f"""You are a professional AI assistant.
 
