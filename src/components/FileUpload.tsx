@@ -130,9 +130,9 @@ export default function FileUpload({
     setStatus("success");
     setUploadedNote(note);
     onSuccess?.(note);
-  } catch (err: any) {
+  } catch (err: unknown) {
     setStatus("error");
-    const msg = err.message ?? "Something went wrong.";
+    const msg = err instanceof Error ? err.message : "Something went wrong.";
     setErrorMsg(msg);
     onError?.(msg);
   }
