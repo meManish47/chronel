@@ -1,0 +1,3 @@
+# Python linting for the AI service. Run: ruff check .
+target-version = "py311"  # matches PYTHON_VERSION on Render
+extend-exclude = [".venv"]

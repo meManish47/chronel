@@ -5,7 +5,6 @@ import logging
 import resource
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 from starlette.concurrency import run_in_threadpool
 

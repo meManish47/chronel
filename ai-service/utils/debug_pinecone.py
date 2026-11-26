@@ -6,7 +6,7 @@ import pprint
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 load_dotenv()
-from db.pinecone_client import pc, index_name, index
+from db.pinecone_client import pc, index_name, index  # noqa: E402 (needs sys.path above)
 
 def debug_pinecone():
     print("=== DEBUGGING PINECONE INDEX ===")
@@ -47,7 +47,7 @@ def debug_pinecone():
         print("Record Object:")
         pprint.pprint(sample_record, indent=2)
 
-    except Exception as e:
+    except Exception:
         import traceback
         traceback.print_exc()
 
