@@ -32,3 +32,8 @@ dist-ssr
 .venv/
 __pycache__/
 *.pyc
+
+# Build / tool caches
+.vite/
+*.tsbuildinfo
+.ruff_cache/
