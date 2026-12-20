@@ -2,7 +2,7 @@ fastapi
 uvicorn
 requests
 pdfminer.six
-pinecone==8.1.2
+pinecone==11.0.0
 python-dotenv
 google-genai
 psycopg2-binary
