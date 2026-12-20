@@ -2,13 +2,12 @@ from groq import Groq
 import os
 import json
 import logging
-import resource
-import sys
 import time
 from dotenv import load_dotenv
 from starlette.concurrency import run_in_threadpool
 
 from config import settings
+from services.reranker import peak_memory_mb, rerank_chunks
 from db.pinecone_client import index
 from utils.langfuse_client import langfuse
 
@@ -21,43 +20,8 @@ if _api_key:
 else:
     client = None
 
-RERANKER_MODELS = {
-    "bge-base": "BAAI/bge-reranker-base",
-    "minilm": "cross-encoder/ms-marco-MiniLM-L-6-v2",
-}
-
-_loaded_rerankers: dict = {}
-
 # Child of uvicorn's logger so INFO lines show up in Render logs.
 logger = logging.getLogger("uvicorn.error.rag")
-
-
-def _peak_memory_mb() -> int:
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return round(peak / (1024 ** 2 if sys.platform == "darwin" else 1024))
-
-
-# ─── Reranker ─────────────────────────────────────────────────────────────────
-
-def _get_reranker(model_key: str):
-    model_name = RERANKER_MODELS[model_key]
-    if model_name not in _loaded_rerankers:
-        # If the process is OOM-killed, this is the last line in the log.
-        logger.info("reranker=loading model=%s peak_mb=%d", model_name, _peak_memory_mb())
-        from sentence_transformers import CrossEncoder
-        _loaded_rerankers[model_name] = CrossEncoder(model_name)
-        logger.info("reranker=loaded model=%s peak_mb=%d", model_name, _peak_memory_mb())
-    return _loaded_rerankers[model_name]
-
-
-def rerank_chunks(query: str, chunks: list, model_key: str, keep_top_k: int) -> tuple:
-    reranker = _get_reranker(model_key)
-    t0 = time.time()
-    pairs = [[query, c] for c in chunks]
-    scores = reranker.predict(pairs)
-    ranked = sorted(zip(chunks, scores), key=lambda x: x[1], reverse=True)
-    ms = round((time.time() - t0) * 1000, 2)
-    return [c for c, _ in ranked[:keep_top_k]], ms
 
 
 # ─── Query Decomposition ──────────────────────────────────────────────────────
@@ -203,7 +167,7 @@ async def query_note(note_id: int, question: str) -> dict:
             rerank_status = "used"
         else:
             rerank_status = "no_chunks"
-        logger.info("reranker=%s ms=%.0f peak_mb=%d", rerank_status, total_rerank_ms, _peak_memory_mb())
+        logger.info("reranker=%s ms=%.0f peak_mb=%d", rerank_status, total_rerank_ms, peak_memory_mb())
 
         retrieval_latency_ms = round((time.time() - retrieval_start) * 1000, 2)
 
