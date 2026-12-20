@@ -1,4 +1,4 @@
 # Dev and CI only. Tests use the standard library's unittest.
 -r requirements.txt
-ruff==0.14.6
+ruff==0.17.8
 pypdf==6.1.3  # eval corpus: cut one chapter out of a textbook PDF
