@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from eval.metrics import bootstrap_ci, coverage, covers, recall_at_budget, score_retrieval  # noqa: E402
+from eval.compare import paired  # noqa: E402
 from eval.retrievers import BM25, rrf  # noqa: E402
 
 QUOTE = "the curve becomes fatter or skinnier depending on sigma"
@@ -59,6 +60,20 @@ class BudgetAndCITest(unittest.TestCase):
         self.assertGreater(hi, sum(vals) / len(vals))
         lo4, hi4 = bootstrap_ci(vals * 4)
         self.assertLess(hi4 - lo4, hi - lo)
+
+
+class PairedTest(unittest.TestCase):
+    def test_consistent_small_gain_is_detected(self):
+        a = {str(i): 0.5 for i in range(40)}
+        b = {str(i): 0.5 + (0.1 if i % 2 else 0.0) for i in range(40)}
+        r = paired(a, b)
+        self.assertAlmostEqual(r["diff"], 0.05)
+        self.assertGreater(r["ci95"][0], 0)  # CI excludes 0
+        self.assertEqual((r["b_better"], r["ties"]), (20, 20))
+
+    def test_mismatched_questions_rejected(self):
+        with self.assertRaises(ValueError):
+            paired({"a": 1.0}, {"b": 1.0})
 
 
 class BM25Test(unittest.TestCase):

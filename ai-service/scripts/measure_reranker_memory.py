@@ -1,7 +1,7 @@
 """Peak process memory of the reranker alone (no API). Prints raw JSON.
 
 Run from ai-service/:
-  python scripts/measure_reranker_memory.py > measurements/reranker_memory.json
+  python scripts/measure_reranker_memory.py [model] > measurements/<name>.json
 """
 import json
 import platform
@@ -10,7 +10,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-MODEL = "BAAI/bge-reranker-base"
+MODEL = sys.argv[1] if len(sys.argv) > 1 else "BAAI/bge-reranker-base"
 out = {"model": MODEL, "measured_at": datetime.now(timezone.utc).isoformat(),
        "platform": platform.platform(), "python": platform.python_version()}
 

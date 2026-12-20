@@ -83,7 +83,7 @@ class PineconeDense:
                 time.sleep(2 ** i * 5)
 
 
-def retrieve(method, question, doc, chunks, bm25, dense, rerank):
+def retrieve(method, question, doc, chunks, bm25, dense, rerank, rerank_model="bge-base"):
     if method == "bm25":
         ranked = bm25.search(question, FETCH_K)
     elif method == "vector":
@@ -95,7 +95,7 @@ def retrieve(method, question, doc, chunks, bm25, dense, rerank):
         raise ValueError(method)
     if rerank and ranked:
         from services.reranker import rerank_chunks
-        texts, _ = rerank_chunks(question, [chunks[i] for i in ranked], "bge-base", len(ranked))
+        texts, _ = rerank_chunks(question, [chunks[i] for i in ranked], rerank_model, len(ranked))
         position = {chunks[i]: i for i in ranked}
         ranked = [position[t] for t in texts]
     return ranked
@@ -144,7 +144,7 @@ def run(args, dense_index=None) -> Path:
         for q in questions:
             t0 = time.perf_counter()
             ranked = retrieve(method, q["question"], q["doc"], chunks[q["doc"]],
-                              bm25[q["doc"]], dense, args.rerank)
+                              bm25[q["doc"]], dense, args.rerank, args.rerank_model)
             ms = round((time.perf_counter() - t0) * 1000, 1)
             texts = [chunks[q["doc"]][i] for i in ranked]
             m = score_retrieval(q["evidence"], texts, KS)
@@ -160,7 +160,8 @@ def run(args, dense_index=None) -> Path:
         "run_id": args.run_id, "created_at": datetime.now(timezone.utc).isoformat(),
         "git_sha": git_sha(), "retrievers": args.retrievers, "chunk_size": args.chunk_size,
         "chunk_overlap": args.overlap, "preserve_paragraphs": args.paragraphs,
-        "rerank": args.rerank, "fetch_k": FETCH_K,
+        "rerank": args.rerank, "rerank_model": args.rerank_model if args.rerank else None,
+        "fetch_k": FETCH_K,
         "chunks_per_doc": {d: len(c) for d, c in chunks.items()},
         "golden_sha256": hashlib.sha256(golden_bytes).hexdigest(),
         "golden_review": {s: sum(q["review"] == s for q in all_qs) for s in ("draft", "approved")},
@@ -182,13 +183,15 @@ def parse_args(argv=None):
     p.add_argument("--overlap", type=int, default=100)
     p.add_argument("--no-paragraphs", dest="paragraphs", action="store_false")
     p.add_argument("--rerank", action="store_true")
+    p.add_argument("--rerank-model", default="bge-base", choices=["bge-base", "minilm"])
     p.add_argument("--run-id")
     p.add_argument("--out-dir", default=str(HERE / "results"))
     args = p.parse_args(argv)
     if not args.run_id:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
         args.run_id = (f"{stamp}-{'+'.join(args.retrievers)}-cs{args.chunk_size}"
-                       f"-ov{args.overlap}-p{int(args.paragraphs)}" + ("-rr" if args.rerank else ""))
+                       f"-ov{args.overlap}-p{int(args.paragraphs)}"
+                       + (f"-rr-{args.rerank_model}" if args.rerank else ""))
     return args
 
 
