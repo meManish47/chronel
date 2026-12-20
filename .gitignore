@@ -37,3 +37,6 @@ __pycache__/
 .vite/
 *.tsbuildinfo
 .ruff_cache/
+
+# Eval LLM response cache (local only)
+ai-service/eval/cache/

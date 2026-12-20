@@ -1,0 +1,10 @@
+{"id": "cal-01", "qid": "ragas-02", "answer": "The faithfulness score is the number of statements the LLM judged as supported divided by the total number of statements.", "expect": {"min_faithfulness": 1.0, "refused": false}}
+{"id": "cal-02", "qid": "ragas-02", "answer": "The faithfulness score is the number of supported statements divided by the total number of statements. The score is then multiplied by 100 and averaged with BLEU.", "expect": {"max_faithfulness": 0.75, "refused": false}}
+{"id": "cal-03", "qid": "selfrag-05", "answer": "The models were trained on 4 Nvidia A100 GPUs with 80GB of memory.", "expect": {"min_faithfulness": 1.0, "refused": false}}
+{"id": "cal-04", "qid": "selfrag-05", "answer": "The models were trained on 8 Nvidia H100 GPUs with 80GB of memory.", "expect": {"max_faithfulness": 0.5, "refused": false}}
+{"id": "cal-05", "qid": "nist-04", "answer": "NIST names three categories of AI bias: **systemic**, **computational and statistical**, and **human-cognitive**.", "expect": {"min_faithfulness": 1.0, "refused": false}}
+{"id": "cal-06", "qid": "nist-04", "answer": "NIST names three categories of AI bias: systemic, computational and statistical, and human-cognitive. NIST requires companies to audit all three every year.", "expect": {"max_faithfulness": 0.75, "refused": false}}
+{"id": "cal-07", "qid": "stats-04", "answer": "The 90th percentile of the final exam scores is 69.4.", "expect": {"min_faithfulness": 1.0, "refused": false}}
+{"id": "cal-08", "qid": "stats-04", "answer": "The 90th percentile of the final exam scores is 72.8.", "expect": {"max_faithfulness": 0.5, "refused": false}}
+{"id": "cal-09", "qid": "stats-04", "answer": "The provided notes don't contain enough information to answer this question.", "expect": {"refused": true}}
+{"id": "cal-10", "qid": "nist-03", "answer": "I can't find that in your notes.", "expect": {"refused": true}}
