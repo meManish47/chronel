@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from eval.golden.validate import PDF_DIR, load_questions  # noqa: E402
-from eval.metrics import mean, score_retrieval  # noqa: E402
+from eval.metrics import bootstrap_ci, mean, recall_at_budget, score_retrieval  # noqa: E402
 from eval.retrievers import BM25, rrf  # noqa: E402
 from services.chunking_service import chunk_text  # noqa: E402
 from services.pdf_service import extract_text_from_pdf_bytes  # noqa: E402
@@ -30,6 +30,7 @@ HERE = Path(__file__).parent
 GOLDEN = HERE / "golden" / "questions.jsonl"
 KS = (1, 3, 5, 10)
 FETCH_K = 10  # candidates per question; same as RETRIEVAL_TOP_K in production
+BUDGETS = (1000, 2000)  # characters of context; 2000 = production's 5 x 400
 
 
 def build_chunks(doc: str, size: int, overlap: int, paragraphs: bool) -> list[str]:
@@ -102,8 +103,12 @@ def retrieve(method, question, doc, chunks, bm25, dense, rerank):
 
 def summarize(rows: list[dict]) -> dict:
     def block(rs):
-        keys = ["mrr"] + [f"{m}@{k}" for m in ("recall", "hit") for k in KS]
+        keys = (["mrr"] + [f"{m}@{k}" for m in ("recall", "hit") for k in KS]
+                + [f"recall@{b}c" for b in BUDGETS])
+        ci = {k: bootstrap_ci([r["metrics"][k] for r in rs])
+              for k in ("mrr", "recall@5", "recall@2000c")}
         return {"n": len(rs), **{k: mean([r["metrics"] for r in rs], k) for k in keys},
+                "ci95": ci,
                 "latency_ms_p50": sorted(r["latency_ms"] for r in rs)[len(rs) // 2]}
     out = {}
     for method in sorted({r["retriever"] for r in rows}):
@@ -141,7 +146,10 @@ def run(args, dense_index=None) -> Path:
             ranked = retrieve(method, q["question"], q["doc"], chunks[q["doc"]],
                               bm25[q["doc"]], dense, args.rerank)
             ms = round((time.perf_counter() - t0) * 1000, 1)
-            m = score_retrieval(q["evidence"], [chunks[q["doc"]][i] for i in ranked], KS)
+            texts = [chunks[q["doc"]][i] for i in ranked]
+            m = score_retrieval(q["evidence"], texts, KS)
+            for b in BUDGETS:
+                m[f"recall@{b}c"] = recall_at_budget(m["evidence_ranks"], list(map(len, texts)), b)
             rows.append({"id": q["id"], "doc": q["doc"], "type": q["type"],
                          "retriever": method, "retrieved_chunk_ids": ranked,
                          "latency_ms": ms, "metrics": m})
@@ -189,6 +197,8 @@ if __name__ == "__main__":
     summary = json.loads((out / "summary.json").read_text())
     for method, s in summary.items():
         a = s["all"]
+        ci = a["ci95"]
         print(f"{method:7} n={a['n']} recall@5={a['recall@5']:.3f} "
-              f"hit@5={a['hit@5']:.3f} mrr={a['mrr']:.3f}")
+              f"recall@2000c={a['recall@2000c']:.3f} {ci['recall@2000c']} "
+              f"mrr={a['mrr']:.3f} {ci['mrr']}")
     print(f"saved to {out}")

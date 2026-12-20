@@ -4,6 +4,7 @@ Gold evidence is stored as quotes, not chunk ids, so the same golden set
 works for any chunking. A retrieved chunk "covers" a quote when it contains
 most of the quote's words, in order (quotes can straddle chunk borders).
 """
+import random
 import re
 from difflib import SequenceMatcher
 
@@ -52,3 +53,26 @@ def score_retrieval(evidence: list[str], chunks: list[str], ks=(1, 3, 5, 10)) ->
 def mean(rows: list[dict], key: str) -> float:
     vals = [r[key] for r in rows]
     return round(sum(vals) / len(vals), 4) if vals else float("nan")
+
+
+def recall_at_budget(evidence_ranks: list, chunk_lengths: list[int], budget: int) -> float:
+    """Recall using only as many top chunks as fit in `budget` characters.
+
+    Compares chunk sizes fairly: five 800-char chunks give the LLM 4x the text
+    of five 200-char chunks, so plain recall@5 favors big chunks.
+    """
+    used, k = 0, 0
+    for length in chunk_lengths:
+        if used + length > budget and k > 0:
+            break
+        used, k = used + length, k + 1
+    return sum(r is not None and r <= k for r in evidence_ranks) / len(evidence_ranks)
+
+
+def bootstrap_ci(values: list[float], n: int = 2000, seed: int = 0) -> list[float]:
+    """95% confidence interval of the mean, by resampling questions."""
+    if not values:
+        return [float("nan"), float("nan")]
+    rng = random.Random(seed)
+    means = sorted(sum(rng.choices(values, k=len(values))) / len(values) for _ in range(n))
+    return [round(means[int(0.025 * n)], 4), round(means[int(0.975 * n) - 1], 4)]

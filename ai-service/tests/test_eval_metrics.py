@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from eval.metrics import coverage, covers, score_retrieval  # noqa: E402
+from eval.metrics import bootstrap_ci, coverage, covers, recall_at_budget, score_retrieval  # noqa: E402
 from eval.retrievers import BM25, rrf  # noqa: E402
 
 QUOTE = "the curve becomes fatter or skinnier depending on sigma"
@@ -42,6 +42,23 @@ class ScoreRetrievalTest(unittest.TestCase):
     def test_unanswerable_rejected(self):
         with self.assertRaises(ValueError):
             score_retrieval([], ["x"])
+
+
+class BudgetAndCITest(unittest.TestCase):
+    def test_budget_limits_chunks(self):
+        ranks = [1, 3]
+        self.assertEqual(recall_at_budget(ranks, [400] * 5, 1000), 0.5)  # 2 chunks fit
+        self.assertEqual(recall_at_budget(ranks, [400] * 5, 1200), 1.0)  # 3 fit
+        self.assertEqual(recall_at_budget([1], [5000], 1000), 1.0)  # first always used
+        self.assertEqual(recall_at_budget([None], [10], 1000), 0.0)
+
+    def test_ci_contains_mean_and_narrows(self):
+        vals = [1.0] * 30 + [0.0] * 14
+        lo, hi = bootstrap_ci(vals)
+        self.assertLess(lo, sum(vals) / len(vals))
+        self.assertGreater(hi, sum(vals) / len(vals))
+        lo4, hi4 = bootstrap_ci(vals * 4)
+        self.assertLess(hi4 - lo4, hi - lo)
 
 
 class BM25Test(unittest.TestCase):
