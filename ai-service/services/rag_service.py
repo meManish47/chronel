@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from starlette.concurrency import run_in_threadpool
 
 from config import settings
+from services.prompts import build_answer_prompt
 from services.reranker import peak_memory_mb, rerank_chunks
 from db.pinecone_client import index
 from utils.langfuse_client import langfuse
@@ -201,24 +202,7 @@ async def query_note(note_id: int, question: str) -> dict:
         return {"answer": "No content found for this note.", "sources": []}
 
     # ── Step 3: Context Assembly ──────────────────────────────────────
-    context = "\n\n---\n\n".join(merged_chunks)
-
-    prompt = f"""You are a professional AI assistant.
-
-Answer ONLY using the provided note content.
-
-Rules:
-1. Be concise and accurate.
-2. Do not invent information.
-3. Use bullet points when helpful.
-4. Highlight important concepts using **bold** text.
-
-Note Content:
-{context}
-
-Question:
-{question}
-"""
+    prompt = build_answer_prompt(merged_chunks, question)
 
     # ── Step 4: Groq Generation ───────────────────────────────────────
     try:
