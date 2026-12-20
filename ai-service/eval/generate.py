@@ -152,4 +152,8 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    from eval.llm import DailyLimitError
+    try:
+        sys.exit(main())
+    except DailyLimitError as e:
+        sys.exit(f"stopped: {e}")

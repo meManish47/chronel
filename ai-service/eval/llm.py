@@ -13,6 +13,10 @@ from pathlib import Path
 CACHE_DIR = Path(__file__).parent / "cache"
 
 
+class DailyLimitError(RuntimeError):
+    """The provider's per-day quota is used up."""
+
+
 class LLM:
     def __init__(self, client=None, cache_dir: Path = CACHE_DIR):
         if client is None:
@@ -48,6 +52,11 @@ class LLM:
                 rate_limited = "429" in msg or "rate" in msg.lower()
                 if not rate_limited or i == attempts - 1:
                     raise
+                if "per day" in msg:  # daily quota: waiting minutes won't help
+                    wait = re.search(r"try again in ([\w.]+)", msg, re.I)
+                    raise DailyLimitError(
+                        "daily request limit reached; rerun later to resume from the "
+                        f"cache (Groq says retry in {wait.group(1) if wait else '?'})") from None
                 # Groq says how long to wait, e.g. "Please try again in 7.5s"
                 m = re.search(r"try again in ([\d.]+)(ms|s)", msg)
                 wait = (float(m.group(1)) / (1000 if m.group(2) == "ms" else 1)) if m else 2 ** i

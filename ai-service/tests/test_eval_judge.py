@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from eval.judge import parse_verdict, score_verdict  # noqa: E402
-from eval.llm import LLM  # noqa: E402
+from eval.llm import LLM, DailyLimitError  # noqa: E402
 
 GOOD = {"claims": [{"text": "a", "supported": True}, {"text": "b", "supported": False}],
         "refused": False, "correctness": "partial"}
@@ -73,6 +73,17 @@ class LLMCacheTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
             LLM(client=fake, cache_dir=Path(tmp)).chat("m", [])
         self.assertEqual(fake.n, 1)
+
+    def test_daily_limit_stops_immediately(self):
+        class Daily(FakeClient):
+            def create(self, **kw):
+                self.n += 1
+                raise RuntimeError("429 limit on requests per day (RPD). Try again in 14m24s")
+        fake = Daily()
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(DailyLimitError) as ctx:
+            LLM(client=fake, cache_dir=Path(tmp)).chat("m", [])
+        self.assertEqual(fake.n, 1)
+        self.assertIn("14m24s", str(ctx.exception))
 
 
 if __name__ == "__main__":
