@@ -1,22 +1,17 @@
 import { useUser } from "@clerk/clerk-react";
 import { useEffect } from "react";
+import { useAuthFetch } from "./useAuthFetch";
 
 export default function useSyncUser() {
   const { user, isLoaded } = useUser();
+  const authFetch = useAuthFetch();
 
   useEffect(() => {
     if (!isLoaded || !user) return;
 
-    fetch(`${import.meta.env.VITE_API_URL}/api/users/sync`, {
+    // The backend reads the profile from Clerk using the session token.
+    authFetch(`${import.meta.env.VITE_API_URL}/api/users/sync`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        clerkId: user.id,
-        name: user.firstName,
-        email: user.primaryEmailAddress?.emailAddress,
-      }),
-    });
-  }, [isLoaded, user]);
+    }).catch((err) => console.error("User sync failed:", err));
+  }, [isLoaded, user, authFetch]);
 }

@@ -1,0 +1,15 @@
+{
+  "model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+  "measured_at": "2026-12-20T18:58:20.593173+00:00",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "python": "3.14.3",
+  "peak_mb_start": 18,
+  "versions": {
+    "torch": "2.11.0",
+    "sentence_transformers": "5.4.1"
+  },
+  "peak_mb_after_imports": 399,
+  "peak_mb_after_load": 527,
+  "rerank_10_chunks_ms": 28,
+  "peak_mb_after_predict": 593
+}

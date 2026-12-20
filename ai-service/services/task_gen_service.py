@@ -4,6 +4,7 @@ import json
 from datetime import date, timedelta
 from dotenv import load_dotenv
 
+from config import settings
 from db.postgres_client import get_connection
 
 load_dotenv()
@@ -74,7 +75,7 @@ Rules:
 - Make tasks specific to the actual content, not generic"""
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model=settings.task_model,
         contents=prompt,
     )
     raw = response.text.strip()

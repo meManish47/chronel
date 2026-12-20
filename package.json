@@ -11,13 +11,12 @@
     "fastapi:setup": "ai-service/.venv/bin/python -m pip install -r ai-service/requirements.txt",
     "fastapi": "npm run fastapi:setup && ai-service/.venv/bin/python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000 --app-dir ai-service",
     "dev:all": "concurrently \"npm run backend\" \"npm run frontend\" \"npm run fastapi\"",
-    "start": "concurrently \"npm run backend\" \"npm run frontend\" \"docker compose up -d\"",
+    "start": "concurrently \"npm run backend\" \"npm run fastapi\" \"npm run frontend\" \"docker compose up -d\"",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "test:backend": "node --test backend/test/auth.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1004.0",

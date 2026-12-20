@@ -1,4 +1,5 @@
 import express from "express";
+import { randomUUID } from "node:crypto";
 import multer from "multer";
 import {
   S3Client,
@@ -8,15 +9,20 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import pool from "../db/index.js";
-import axios from "axios";
+import aiClient from "../lib/aiClient.js";
+import { validateIdParam } from "../middleware/auth.js";
 const router = express.Router();
+router.param("id", validateIdParam);
 const upload = multer({ storage: multer.memoryStorage() });
 
 const s3 = new S3Client({
   region: process.env.AWS_REGION || "ap-south-1",
   credentials: {
-    accessKeyId: process.env.VITE_AWS_ACCESS_KEY_ID || "",
-    secretAccessKey: process.env.VITE_AWS_SECRET || "",
+    // TODO: drop the VITE_AWS_* fallbacks once Render env vars are renamed
+    accessKeyId:
+      process.env.AWS_ACCESS_KEY_ID || process.env.VITE_AWS_ACCESS_KEY_ID || "",
+    secretAccessKey:
+      process.env.AWS_SECRET_ACCESS_KEY || process.env.VITE_AWS_SECRET || "",
   },
 });
 
@@ -24,11 +30,17 @@ const BUCKET = process.env.AWS_BUCKET_NAME || "amzn-s3-chronel-bucket";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
-async function resolveDbUser(clerkId) {
-  const result = await pool.query("SELECT id FROM users WHERE clerk_id = $1", [
-    clerkId,
-  ]);
-  return result.rows[0] ?? null;
+// The server picks the S3 key. A client-chosen key could overwrite, or get a
+// signed URL for, another user's file.
+function buildS3Key(clerkId, filename) {
+  const ext = (filename.match(/\.([a-z0-9]{1,5})$/i)?.[1] ?? "").toLowerCase();
+  const base = filename
+    .replace(/\.[^/.]+$/, "")
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9\-_]/g, "")
+    .slice(0, 80);
+  return `${clerkId}/notes/${randomUUID()}-${base || "file"}${ext && `.${ext}`}`;
 }
 
 async function freshSignedUrl(s3Key) {
@@ -40,18 +52,17 @@ async function freshSignedUrl(s3Key) {
 }
 
 // ─── POST /api/notes/upload ──────────────────────────────────────────────────
-// multipart/form-data fields: file (binary), clerkId, title, s3Key
+// multipart/form-data fields: file (binary), title
 router.post("/upload", upload.single("file"), async (req, res) => {
-  const { clerkId, title, s3Key } = req.body;
+  const { title } = req.body;
   const file = req.file;
 
-  if (!clerkId || !title || !s3Key || !file) {
+  if (!title || !file) {
     return res.status(400).json({ error: "Missing required fields." });
   }
 
   try {
-    const user = await resolveDbUser(clerkId);
-    if (!user) return res.status(404).json({ error: "User not found." });
+    const s3Key = buildS3Key(req.clerkId, file.originalname);
 
     // Upload raw buffer — no JSON serialisation overhead
     await s3.send(
@@ -61,7 +72,7 @@ router.post("/upload", upload.single("file"), async (req, res) => {
         Body: file.buffer,
         ContentType: file.mimetype,
         Metadata: {
-          "user-id": String(user.id),
+          "user-id": String(req.dbUserId),
           title,
         },
       }),
@@ -74,15 +85,14 @@ router.post("/upload", upload.single("file"), async (req, res) => {
       `INSERT INTO notes (user_id, title, file_key, file_url)
        VALUES ($1, $2, $3, $4)
        RETURNING id, title, file_key, file_url, created_at`,
-      [user.id, title, s3Key, file_url],
+      [req.dbUserId, title, s3Key, file_url],
     );
     // CALLING FastApi
-    const aiServiceUrl = process.env.AI_SERVICE_URL || "http://127.0.0.1:8000";
-    axios
-      .post(`${aiServiceUrl}/api/pdf/process`, {
+    aiClient
+      .post("/api/pdf/process", {
         file_url: file_url,
         note_id: rows[0].id,
-        clerk_id: clerkId,
+        clerk_id: req.clerkId,
       })
       .then(() => {
         console.log("FastAPI processing started");
@@ -97,23 +107,18 @@ router.post("/upload", upload.single("file"), async (req, res) => {
   }
 });
 
-// ─── GET /api/notes?clerk_id=xxx ─────────────────────────────────────────────
+// ─── GET /api/notes ─────────────────────────────────────────────
 // Returns all notes for the user, newest first.
 // Refreshes presigned URLs on every fetch so they never expire in the UI.
 router.get("/", async (req, res) => {
-  const { clerk_id } = req.query;
-  if (!clerk_id) return res.status(400).json({ error: "clerk_id required." });
 
   try {
-    const user = await resolveDbUser(clerk_id);
-    if (!user) return res.status(404).json({ error: "User not found." });
-
     const { rows } = await pool.query(
       `SELECT id, title, file_key, file_url, created_at
        FROM notes
        WHERE user_id = $1
        ORDER BY created_at DESC`,
-      [user.id],
+      [req.dbUserId],
     );
 
     // Refresh every presigned URL so the viewer always gets a valid link
@@ -131,21 +136,16 @@ router.get("/", async (req, res) => {
   }
 });
 
-// ─── GET /api/notes/:id/url?clerk_id=xxx ─────────────────────────────────────
+// ─── GET /api/notes/:id/url ─────────────────────────────────────
 // Returns a fresh presigned URL for a single note.
 // Call this from the viewer if the URL expires mid-session.
 router.get("/:id/url", async (req, res) => {
   const { id } = req.params;
-  const { clerk_id } = req.query;
-  if (!clerk_id) return res.status(400).json({ error: "clerk_id required." });
 
   try {
-    const user = await resolveDbUser(clerk_id);
-    if (!user) return res.status(404).json({ error: "User not found." });
-
     const { rows } = await pool.query(
       "SELECT file_key FROM notes WHERE id = $1 AND user_id = $2",
-      [id, user.id],
+      [id, req.dbUserId],
     );
     if (rows.length === 0) {
       return res.status(404).json({ error: "Note not found." });
@@ -166,8 +166,8 @@ router.delete("/:id", async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      "SELECT file_key FROM notes WHERE id = $1",
-      [id],
+      "SELECT file_key FROM notes WHERE id = $1 AND user_id = $2",
+      [id, req.dbUserId],
     );
     if (rows.length === 0) {
       return res.status(404).json({ error: "Note not found." });
@@ -175,10 +175,21 @@ router.delete("/:id", async (req, res) => {
 
     const { file_key } = rows[0];
 
-    // Remove from S3 first — if this fails we keep the DB record intact
+    // 1. Delete Pinecone vectors + notes_chunks via AI service (fire-and-wait)
+    try {
+      await aiClient.delete(`/api/pdf/${id}`);
+    } catch (aiErr) {
+      console.error("AI service vector delete error (non-fatal):", aiErr.message);
+    }
+
+    // 2. Remove from S3 — if this fails we keep the DB record intact
     await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: file_key }));
 
-    await pool.query("DELETE FROM notes WHERE id = $1", [id]);
+    // 3. Delete from PostgreSQL (notes_chunks cascade-deleted automatically)
+    await pool.query("DELETE FROM notes WHERE id = $1 AND user_id = $2", [
+      id,
+      req.dbUserId,
+    ]);
 
     return res.sendStatus(204);
   } catch (err) {

@@ -1,16 +1,16 @@
 import express from "express";
+import { clerkClient } from "@clerk/express";
 import pool from "../db/index.js";
 
 const router = express.Router();
 
+// Name and email come from Clerk, not the request body, so they can't be spoofed.
 router.post("/sync", async (req, res) => {
-  const { clerkId, name, email } = req.body;
-
-  if (!clerkId || !email) {
-    return res.status(400).json({ error: "Missing user data" });
-  }
-
   try {
+    const user = await clerkClient.users.getUser(req.clerkId);
+    const email = user.primaryEmailAddress?.emailAddress;
+    if (!email) return res.status(400).json({ error: "Missing user data" });
+
     const result = await pool.query(
       `
       INSERT INTO users (clerk_id, name, email)
@@ -19,13 +19,13 @@ router.post("/sync", async (req, res) => {
       DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email
       RETURNING *;
       `,
-      [clerkId, name, email]
+      [req.clerkId, user.firstName, email]
     );
 
     res.json(result.rows[0]);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "DB error" });
+    console.error("User sync error:", err.message);
+    res.status(500).json({ error: "User sync failed." });
   }
 });
 

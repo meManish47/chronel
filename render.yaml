@@ -18,13 +18,17 @@ services:
         sync: false
       - key: CLERK_SECRET_KEY
         sync: false
+      - key: CLERK_PUBLISHABLE_KEY
+        sync: false
+      - key: AI_SERVICE_TOKEN
+        sync: false
       - key: AWS_REGION
         sync: false
       - key: AWS_BUCKET_NAME
         sync: false
-      - key: VITE_AWS_ACCESS_KEY_ID
+      - key: AWS_ACCESS_KEY_ID
         sync: false
-      - key: VITE_AWS_SECRET
+      - key: AWS_SECRET_ACCESS_KEY
         sync: false
       - key: AI_SERVICE_URL
         value: https://chronel-ai-service.onrender.com
@@ -40,6 +44,12 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.0
+      - key: AI_SERVICE_TOKEN
+        sync: false
+      # bge-reranker-base does not fit in the free plan's 512MB.
+      # See ai-service/measurements/reranker_memory.json
+      - key: RERANK_ENABLED
+        value: "false"
       - key: GROQ_API_KEY
         sync: false
       - key: PINECONE_API_KEY
@@ -48,6 +58,16 @@ services:
         sync: false
       - key: PINECONE_NAMESPACE
         sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_HOST
+        value: https://cloud.langfuse.com
 
   # 3. React Frontend (Vite)
   - type: web
@@ -63,11 +83,5 @@ services:
     envVars:
       - key: VITE_API_URL
         value: https://chronel-backend.onrender.com
-      - key: VITE_AI_SERVICE_URL
-        value: https://chronel-ai-service.onrender.com
       - key: VITE_CLERK_PUBLISHABLE_KEY
-        sync: false
-      - key: VITE_AWS_ACCESS_KEY_ID
-        sync: false
-      - key: VITE_AWS_SECRET
         sync: false

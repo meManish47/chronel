@@ -1,0 +1,15 @@
+{
+  "model": "BAAI/bge-reranker-base",
+  "measured_at": "2026-11-24T06:44:38.552638+00:00",
+  "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+  "python": "3.14.3",
+  "peak_mb_start": 18,
+  "versions": {
+    "torch": "2.11.0",
+    "sentence_transformers": "5.4.1"
+  },
+  "peak_mb_after_imports": 386,
+  "peak_mb_after_load": 862,
+  "rerank_10_chunks_ms": 171,
+  "peak_mb_after_predict": 1092
+}

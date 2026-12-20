@@ -13,7 +13,7 @@ class QueryRequest(BaseModel):
 @router.post("/")
 async def query_note_endpoint(data: QueryRequest):
     try:
-        result = query_note(data.note_id, data.question)
+        result = await query_note(data.note_id, data.question)
         return result
     except Exception as e:
         import traceback

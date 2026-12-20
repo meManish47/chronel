@@ -2,10 +2,10 @@ fastapi
 uvicorn
 requests
 pdfminer.six
-langchain
 pinecone==8.1.2
 python-dotenv
 google-genai
 psycopg2-binary
 groq
 langfuse
+sentence-transformers

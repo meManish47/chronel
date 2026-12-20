@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from "react";
 import { X, Send, Loader2, Bot, User, BookOpen } from "lucide-react";
 
-const FASTAPI = import.meta.env.VITE_AI_SERVICE_URL || "http://localhost:8000";
+import { useAuthFetch } from "@/hooks/useAuthFetch";
+
+const API = import.meta.env.VITE_API_URL;
 
 interface Message {
   role: "user" | "assistant";
@@ -16,6 +18,7 @@ interface NoteChatProps {
 }
 
 export default function NoteChat({ noteId, noteTitle, onClose }: NoteChatProps) {
+  const authFetch = useAuthFetch();
   const [messages, setMessages] = useState<Message[]>([
     {
       role: "assistant",
@@ -40,7 +43,7 @@ export default function NoteChat({ noteId, noteTitle, onClose }: NoteChatProps) 
     setLoading(true);
 
     try {
-      const res = await fetch(`${FASTAPI}/api/query`, {
+      const res = await authFetch(`${API}/api/ai/query`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ note_id: noteId, question }),
@@ -50,7 +53,7 @@ export default function NoteChat({ noteId, noteTitle, onClose }: NoteChatProps) 
       if (!res.ok) {
         setMessages((prev) => [
           ...prev,
-          { role: "assistant", content: `Error from AI: ${data.detail || "Unknown error"}` },
+          { role: "assistant", content: `Error from AI: ${data.error || "Unknown error"}` },
         ]);
         return;
       }
@@ -64,7 +67,7 @@ export default function NoteChat({ noteId, noteTitle, onClose }: NoteChatProps) 
     } catch {
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: "Connection error. Is the AI service running?" },
+        { role: "assistant", content: "Connection error. Is the backend running?" },
       ]);
     } finally {
       setLoading(false);

@@ -1,21 +1,15 @@
 import express from "express";
 import pool from "../db/index.js";
+import { validateIdParam } from "../middleware/auth.js";
 
 const router = express.Router();
+router.param("id", validateIdParam);
 
 // GET ALL TASKS
 router.get("/", async (req, res) => {
-  const clerk_id = req.query.clerk_id;
-  const user = await pool.query("SELECT * FROM users WHERE clerk_id = $1", [
-    clerk_id,
-  ]);
-  // console.log("User found:", user.rows[0]);
-  if (user.rows.length === 0) {
-    return res.status(404).json({ error: "User not found" });
-  }
   const { rows } = await pool.query(
     "SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC",
-    [user.rows[0].id],
+    [req.dbUserId],
   );
   const normalized = rows.map((task) => ({
     id: task.id,
@@ -36,13 +30,7 @@ router.get("/", async (req, res) => {
 
 // ADD TASK
 router.post("/", async (req, res) => {
-  const { clerk_id, title, description, due_date, priority, tags } = req.body;
-  const user = await pool.query("SELECT * FROM users WHERE clerk_id = $1", [
-    clerk_id,
-  ]);
-  if (user.rows.length === 0) {
-    return res.status(404).json({ error: "User not found" });
-  }
+  const { title, description, due_date, priority, tags } = req.body;
 
   // const tagNames = tags?.map((tag) => tag.name) || [];
   // console.log("Received tags:", tagNames);
@@ -52,7 +40,7 @@ router.post("/", async (req, res) => {
     (user_id, title, description, due_date, priority, status, tags)
     VALUES ($1, $2, $3, $4::DATE, $5, 'pending', $6)
     RETURNING *`,
-    [user.rows[0].id, title, description, due_date, priority, tags || []],
+    [req.dbUserId, title, description, due_date, priority, tags || []],
   );
 
   const task = rows[0];
@@ -78,9 +66,12 @@ router.put("/:id", async (req, res) => {
   const { rows } = await pool.query(
     `UPDATE tasks
      SET title=$1, description=$2, status=$3
-     WHERE id=$4 RETURNING *`,
-    [title, description, status, id],
+     WHERE id=$4 AND user_id=$5 RETURNING *`,
+    [title, description, status, id, req.dbUserId],
   );
+  if (rows.length === 0) {
+    return res.status(404).json({ error: "Task not found." });
+  }
 
   res.json(rows[0]);
 });
@@ -88,7 +79,13 @@ router.put("/:id", async (req, res) => {
 // DELETE TASK
 router.delete("/:id", async (req, res) => {
   const { id } = req.params;
-  await pool.query("DELETE FROM tasks WHERE id=$1", [id]);
+  const { rowCount } = await pool.query(
+    "DELETE FROM tasks WHERE id=$1 AND user_id=$2",
+    [id, req.dbUserId],
+  );
+  if (rowCount === 0) {
+    return res.status(404).json({ error: "Task not found." });
+  }
   res.sendStatus(204);
 });
 
@@ -99,9 +96,12 @@ router.patch("/:id/status", async (req, res) => {
   const { rows } = await pool.query(
     `UPDATE tasks
      SET status=$1
-      WHERE id=$2 RETURNING *`,
-    [status, id],
+      WHERE id=$2 AND user_id=$3 RETURNING *`,
+    [status, id, req.dbUserId],
   );
+  if (rows.length === 0) {
+    return res.status(404).json({ error: "Task not found." });
+  }
   const task = rows[0];
   res.json({
     id: task.id,
